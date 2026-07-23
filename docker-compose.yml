@@ -1,0 +1,42 @@
+services:
+  # One-shot downloader: pulls the GGUF via huggingface_hub with Xet-accelerated
+  # transfers (hf_xet), then exits. llama-swap waits for it to finish.
+  model-downloader:
+    image: python:3.12-slim
+    environment:
+      HF_TOKEN: ${HF_TOKEN}
+    volumes:
+      - ./models:/models
+      - hf-cache:/root/.cache/huggingface
+    command: >
+      sh -c "
+        pip install --no-cache-dir -U 'huggingface_hub[hf_xet]' &&
+        hf download unsloth/Qwen3.6-27B-GGUF --include Qwen3.6-27B-Q4_K_M.gguf --include mmproj-F16.gguf --local-dir /models &&
+        hf download unsloth/gemma-4-31B-it-GGUF --include gemma-4-31B-it-UD-Q4_K_XL.gguf --include mmproj-BF16.gguf --local-dir /models
+      "
+    restart: "no"
+
+  llama-swap:
+    image: ghcr.io/mostlygeek/llama-swap:unified-cuda
+    environment:
+      LLAMA_SWAP_API_KEY: ${LLAMA_SWAP_API_KEY}
+    container_name: llama-swap
+    ports:
+      - "9090:8080"
+    volumes:
+      - ./models:/models
+      - ./config:/etc/llama-swap/config
+    restart: unless-stopped
+    depends_on:
+      model-downloader:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  hf-cache:
