@@ -12,33 +12,13 @@ models:
   #   --flash-attn        enable Flash Attention for performance
   #   --cache-type-k/-v   quantization for KV cache (key / value)
   #   --n-gpu-layers 999  offload all layers to GPU
-  #   --split-mode layer  split model by layers across GPUs
+  #   --split-mode layer  split model by layers across GPUs (tensor: split each layer across GPUs)
   #   --tensor-split 1,1  equal split across 2 GPUs
   #   --batch-size        max batch size for prompt processing
   #   --ubatch-size       physical batch size for processing
   #   --jinja             use Jinja2 chat templates
   #   --temp/--top-p/--top-k/--min-p  sampling params
-  "qwen3.6-27b":
-    ttl: 600
-    cmd: |
-      /usr/local/bin/llama-server
-      --port ${PORT}
-      --model /models/Qwen3.6-27B-Q4_K_M.gguf
-      --ctx-size 262144
-      --flash-attn on
-      --cache-type-k q8_0
-      --cache-type-v q8_0
-      --n-gpu-layers 999
-      --split-mode layer
-      --tensor-split 1,1
-      --batch-size 2048
-      --ubatch-size 512
-      --jinja
-      --temp 0.6
-      --top-p 0.95
-      --top-k 20
-      --mmproj /models/mmproj-F16.gguf
-
+  #   --spec-type draft-mtp  speculative decoding via the model's built-in MTP head
   "gemma4-31b":
     ttl: 600
     cmd: |
@@ -59,3 +39,46 @@ models:
       --top-p 0.95
       --top-k 64
       --min-p 0
+
+  # Tensor-parallel: splits each layer's weights and KV across both GPUs so they
+  # work in parallel (EXPERIMENTAL in llama.cpp). No NVLink here, so the
+  # per-layer syncs go over PCIe P2P.
+  "qwen3.8-27b":
+    ttl: 600
+    # Zed (and other OpenAI-style clients) send a top-level reasoning_effort that
+    # llama-server ignores; only chat_template_kwargs reaches the chat template.
+    # These create aliases qwen3.8-27b:low / :medium / :xhigh that share this
+    # process (no reload) and inject the effort the template understands.
+    filters:
+      setParamsByID:
+        "${MODEL_ID}:low":
+          chat_template_kwargs:
+            reasoning_effort: low
+        "${MODEL_ID}:medium":
+          chat_template_kwargs:
+            reasoning_effort: medium
+        "${MODEL_ID}:xhigh":
+          chat_template_kwargs:
+            reasoning_effort: xhigh
+    cmd: |
+      /usr/local/bin/llama-server
+      --port ${PORT}
+      --model /models/qwen3.8-27b/Qwen3.8-27B-Q8_0.gguf
+      --ctx-size 262144
+      --flash-attn on
+      --cache-type-k q8_0
+      --cache-type-v q8_0
+      --n-gpu-layers 999
+      --split-mode tensor
+      --tensor-split 1,1
+      --batch-size 2048
+      --ubatch-size 512
+      --jinja
+      --chat-template-file /etc/llama-swap/config/chat_template.jinja
+      --temp 1.0
+      --top-p 0.95
+      --top-k 20
+      --min-p 0
+      --spec-type draft-mtp
+      --reasoning-preserve
+      --mmproj /models/qwen3.8-27b/mmproj-F16.gguf

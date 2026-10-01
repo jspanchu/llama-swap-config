@@ -3,16 +3,21 @@ services:
   # transfers (hf_xet), then exits. llama-swap waits for it to finish.
   model-downloader:
     image: python:3.12-slim
+    # Run as the host user so downloaded files aren't owned by root.
+    # UID/GID come from .env.
+    user: "${UID}:${GID}"
     environment:
       HF_TOKEN: ${HF_TOKEN}
+      HOME: /tmp
+      HF_HOME: /models/.hf-cache
+      PATH: /tmp/.local/bin:/usr/local/bin:/usr/bin:/bin
     volumes:
       - ./models:/models
-      - hf-cache:/root/.cache/huggingface
     command: >
       sh -c "
-        pip install --no-cache-dir -U 'huggingface_hub[hf_xet]' &&
-        hf download unsloth/Qwen3.6-27B-GGUF --include Qwen3.6-27B-Q4_K_M.gguf --include mmproj-F16.gguf --local-dir /models &&
-        hf download unsloth/gemma-4-31B-it-GGUF --include gemma-4-31B-it-UD-Q4_K_XL.gguf --include mmproj-BF16.gguf --local-dir /models
+        pip install --no-cache-dir --user -U 'huggingface_hub[hf_xet]' &&
+        hf download unsloth/gemma-4-31B-it-GGUF --include gemma-4-31B-it-UD-Q4_K_XL.gguf --include mmproj-BF16.gguf --local-dir /models &&
+        hf download unsloth/Qwen3.8-27B-GGUF --include Qwen3.8-27B-Q8_0.gguf --include mmproj-F16.gguf --local-dir /models/qwen3.8-27b
       "
     restart: "no"
 
@@ -27,6 +32,8 @@ services:
       - ./models:/models
       - ./config:/etc/llama-swap/config
     restart: unless-stopped
+    # NCCL (used by --split-mode tensor) needs more than Docker's default 64MB /dev/shm.
+    shm_size: 2gb
     depends_on:
       model-downloader:
         condition: service_completed_successfully
@@ -38,5 +45,3 @@ services:
               count: all
               capabilities: [gpu]
 
-volumes:
-  hf-cache:
