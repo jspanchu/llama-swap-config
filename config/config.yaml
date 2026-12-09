@@ -2,6 +2,9 @@
 # Large models + big KV cache take a while to load from disk into 2 GPUs,
 # so give the health check plenty of time (seconds).
 healthCheckTimeout: 900
+# List aliases (incl. the setParamsByID effort variants) as their own entries in
+# /v1/models so clients that only read data[].id (e.g. pi-llama-swap) see them.
+includeAliasesInList: true
 apiKeys:
   - ${env.LLAMA_SWAP_API_KEY}
 models:
