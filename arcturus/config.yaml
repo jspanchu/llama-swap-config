@@ -1,0 +1,22 @@
+# llama-swap configuration for arcturus (single 16 GB GPU).
+healthCheckTimeout: 300
+includeAliasesInList: true
+apiKeys:
+  - ${env.LLAMA_SWAP_API_KEY}
+models:
+  "qwen3.5-9b":
+    # Unload after 15 minutes idle, matching the old llama-server --sleep-idle-seconds 900.
+    ttl: 900
+    cmd: |
+      /usr/local/bin/llama-server
+      --port ${PORT}
+      --model /models/Qwen3.5-9B-Q8_0.gguf
+      --ctx-size 65536
+      --flash-attn on
+      --n-gpu-layers 999
+      --parallel 1
+      --jinja
+      --temp 0.6
+      --top-p 0.95
+      --top-k 20
+      --min-p 0
