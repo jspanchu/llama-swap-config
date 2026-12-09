@@ -1,4 +1,4 @@
-# llama-swap configuration for arcturus (single 16 GB GPU).
+# llama-swap configuration for arcturus (two 16 GB).
 healthCheckTimeout: 300
 includeAliasesInList: true
 apiKeys:
@@ -20,3 +20,41 @@ models:
       --top-p 0.95
       --top-k 20
       --min-p 0
+
+  "qwen3.8-27b":
+    ttl: 600
+    # Zed (and other OpenAI-style clients) send a top-level reasoning_effort that
+    # llama-server ignores; only chat_template_kwargs reaches the chat template.
+    # These create aliases qwen3.8-27b:low / :medium / :xhigh that share this
+    # process (no reload) and inject the effort the template understands.
+    filters:
+      setParamsByID:
+        "${MODEL_ID}:low":
+          chat_template_kwargs:
+            reasoning_effort: low
+        "${MODEL_ID}:medium":
+          chat_template_kwargs:
+            reasoning_effort: medium
+        "${MODEL_ID}:xhigh":
+          chat_template_kwargs:
+            reasoning_effort: xhigh
+    cmd: |
+      /usr/local/bin/llama-server
+      --port ${PORT}
+      --model /models/qwen3.8-27b/Qwen3.8-27B-UD-Q6_K.gguf
+      --ctx-size 131072
+      --flash-attn on
+      --cache-type-k q8_0
+      --cache-type-v q8_0
+      --n-gpu-layers 999
+      --split-mode layer
+      --tensor-split 1,1
+      --jinja
+      --chat-template-file /etc/llama-swap/config/chat_template.jinja
+      --temp 1.0
+      --top-p 0.95
+      --top-k 20
+      --min-p 0
+      --spec-type draft-mtp
+      --reasoning-preserve
+      --mmproj /models/qwen3.8-27b/mmproj-F16.gguf
